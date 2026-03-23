@@ -1,73 +1,211 @@
-# VLESSApp (macOS MVP)
+# TUANETBOX
 
-A native macOS SwiftUI MVP client for importing VLESS links, saving profiles, generating Xray JSON config, and running Xray as a local subprocess.
+TUANETBOX is a native macOS SwiftUI desktop client foundation for VLESS/Xray. It imports VLESS links, stores profiles locally, generates Xray configuration, launches Xray as a managed subprocess, and can route traffic through local proxy mode with optional macOS system proxy integration.
 
-## What this MVP does
+This repository is intended to be a reliable proxy-based macOS product foundation first. It is not yet a full Network Extension VPN product.
 
-- Native macOS app window (SwiftUI)
-- Import VLESS URL from a text field
-- Parse URL into structured profile model
-- Save/load profiles between launches
-- Show saved profiles list
-- Connect/disconnect controls
-- Connection status in UI + menu bar quick actions
-- Live Xray stdout/stderr logs in UI
-- Generate an Xray config JSON from selected profile
-- Launch and stop Xray process cleanly
-- Automatically enables macOS system proxy on connect (and restores previous proxy settings on disconnect)
+## Product Scope
 
-## What this MVP does not do (by design)
+Current capabilities:
 
-- No Apple Network Extension integration yet
-- No full system VPN tunnel integration yet
-- No iOS app
-- No updater/auth/subscription/analytics/backend
+- import one or many VLESS links at once
+- create / edit / delete profiles
+- export a selected profile as link text
+- backup / restore profiles as JSON
+- persist profiles, selected profile, proxy mode, and last-used profile
+- generate stable Xray JSON
+- validate generated config with `xray run -test` before launch
+- start / stop Xray safely
+- avoid sticky `Connecting...` state on startup failures
+- separate config, runtime, and diagnostics-facing failures in the UI
+- show in-app logs, diagnostics, Xray version, and binary path
+- restore previous system proxy settings on disconnect, failure, or next launch after stale state
+- provide menu bar quick actions
+- build `.app`, `.pkg`, `.dmg`, and `.zip` release artifacts locally
+- run lightweight automated tests for parser, persistence, config generation, and transfer flows
+
+Still intentionally out of scope:
+
+- no Apple `NetworkExtension` packet tunnel implementation yet
+- no native VPN interface/tunnel status in macOS
+- no App Store-specific entitlement flow in this pass
+- no backend, analytics, auth, subscriptions, or updater
 
 ## Requirements
 
 - macOS 13+
 - Xcode 15+
-- Xray core binary for macOS (`xray`)
+- Xray core binary for macOS
 
-## Open/build in Xcode
+## Project Structure
+
+- `/Users/egormasasin/Desktop/VLESSAPP/Package.swift`: Swift Package entry
+- `/Users/egormasasin/Desktop/VLESSAPP/Sources/VLESSApp/VLESSApp.swift`: app entry and scene wiring
+- `/Users/egormasasin/Desktop/VLESSAPP/Sources/VLESSApp/Models/`: profile, connection, persistence, editor, and backup models
+- `/Users/egormasasin/Desktop/VLESSAPP/Sources/VLESSApp/ViewModels/AppViewModel.swift`: product state, profile flows, connection lifecycle, packaging-facing UX state
+- `/Users/egormasasin/Desktop/VLESSAPP/Sources/VLESSApp/Services/`:
+  - `XrayClientService.swift`: parsing, config generation, config validation, process lifecycle, binary inspection
+  - `SystemProxyService.swift`: macOS proxy setup/restore
+  - `ProxySessionStoreService.swift`: stale proxy recovery between launches
+  - `ProfileStoreService.swift`: app state persistence
+  - `ProfileTransferService.swift`: export / backup / restore helpers
+  - `ConnectionDiagnosticsService.swift`: ping, IP, and diagnostics snapshotting
+  - `LaunchAtLoginService.swift`: launch-at-login support
+- `/Users/egormasasin/Desktop/VLESSAPP/Sources/VLESSApp/Views/`: SwiftUI UI
+- `/Users/egormasasin/Desktop/VLESSAPP/Sources/VLESSApp/Utilities/`: constants, theme, logging helpers
+- `/Users/egormasasin/Desktop/VLESSAPP/Tests/VLESSAppTests/`: automated tests
+- `/Users/egormasasin/Desktop/VLESSAPP/scripts/`: release packaging and verification helpers
+
+## Open In Xcode
 
 1. Open `/Users/egormasasin/Desktop/VLESSAPP/Package.swift` in Xcode.
 2. Select the `VLESSApp` executable scheme.
 3. Build and run.
 
-## Build release artifacts
+## Build And Test From Terminal
 
-To create release artifacts locally:
+```bash
+cd /Users/egormasasin/Desktop/VLESSAPP
+swift build
+swift test
+```
+
+Current test coverage includes:
+
+- VLESS parsing
+- config generation
+- persisted state round-trip and backwards compatibility
+- profile backup/restore payloads
+- multiple-link import parsing
+
+## Xray Binary Discovery
+
+TUANETBOX looks for `xray` in this order:
+
+1. `XRAY_EXECUTABLE=/absolute/path/to/xray`
+2. common system paths such as `/opt/homebrew/bin/xray` and `/usr/local/bin/xray`
+3. `~/Library/Application Support/TUANETBOX/bin/xray`
+4. legacy fallback: `~/Library/Application Support/VLESSApp/bin/xray`
+5. bundled resources under `Resources/xray/xray`
+
+When a bundled Xray binary is found, TUANETBOX installs it into:
+
+- `~/Library/Application Support/TUANETBOX/bin/xray`
+
+The app also checks:
+
+- whether the binary exists
+- whether it is executable
+- which Xray version is available
+
+The binary must be executable:
+
+```bash
+chmod +x /path/to/xray
+```
+
+## Profile Import, Export, And Backup
+
+Accepted VLESS format example:
+
+```text
+vless://UUID@server.example.com:443?encryption=none&security=tls&type=ws&host=cdn.example.com&path=%2Fws&sni=server.example.com#Office
+```
+
+Supported and normalized fields include:
+
+- `id`
+- `address`
+- `port`
+- `security`
+- `type` / `network`
+- `sni` / `servername`
+- `flow`
+- `path`
+- `host`
+- `serviceName`
+- `allowInsecure`
+- `alpn`
+- REALITY-related fields such as `fp`, `pbk`, `sid`, `spx`
+
+Notes:
+
+- multiple VLESS links can be pasted at once, one per line
+- unsupported parameters are preserved as metadata and surfaced as warnings
+- common aliases such as `xhttp`, `h2`, and `xtls` are normalized where possible
+- invalid and duplicate profiles are rejected before save when possible
+- selected profile export writes link text
+- backup / restore uses JSON
+
+## Local Runtime Ports
+
+When connected, TUANETBOX exposes:
+
+- SOCKS5: `127.0.0.1:10808`
+- HTTP: `127.0.0.1:10809`
+
+## Proxy Modes
+
+Connection modes:
+
+- `System`: TUANETBOX enables macOS SOCKS/HTTP/HTTPS proxy on the active service and restores previous state on disconnect/failure
+- `Manual`: TUANETBOX runs local Xray only and leaves routing up to the user/app
+
+Sticky proxy protection:
+
+- proxy state is snapshotted before enable
+- rollback is attempted on disconnect and runtime failure
+- stale proxy session state is also cleaned on the next launch if the app did not exit cleanly
+
+## Runtime Reliability Notes
+
+Production-oriented safeguards currently implemented:
+
+- generated Xray config is validated before launch with `xray run -test`
+- startup failures move the UI out of `Connecting...`
+- connect attempts are not auto-looped
+- disconnect path force-terminates Xray if graceful stop does not finish in time
+- app shutdown attempts proxy restore and Xray cleanup
+- config errors, runtime errors, and diagnostics/network-facing issues are surfaced separately in UI state
+
+## Release Packaging
+
+Build local release artifacts:
 
 ```bash
 cd /Users/egormasasin/Desktop/VLESSAPP
 chmod +x scripts/package_release.sh scripts/verify_release_bundle.sh
 ./scripts/package_release.sh
-./scripts/verify_release_bundle.sh
+./scripts/verify_release_bundle.sh /Users/egormasasin/Desktop/VLESSAPP/dist/TUANETBOX.app
 ```
 
-Output files:
+Outputs:
 
-- `/Users/egormasasin/Desktop/VLESSAPP/dist/VLESSApp.zip`
-- `/Users/egormasasin/Desktop/VLESSAPP/dist/VLESSApp.dmg`
+- `/Users/egormasasin/Desktop/VLESSAPP/dist/TUANETBOX.app`
+- `/Users/egormasasin/Desktop/VLESSAPP/dist/TUANETBOX.pkg`
+- `/Users/egormasasin/Desktop/VLESSAPP/dist/TUANETBOX.dmg`
+- `/Users/egormasasin/Desktop/VLESSAPP/dist/TUANETBOX.zip`
 
-If `xray` exists in one of these locations, it will be bundled into the app automatically:
+Notes:
 
-1. `XRAY_EXECUTABLE=/absolute/path/to/xray`
-2. `/Users/egormasasin/Desktop/VLESSAPP/Sources/VLESSApp/Resources/xray/xray`
-3. `~/Library/Application Support/VLESSApp/bin/xray`
+- local release packaging uses ad-hoc signing by default
+- the verify script strips Desktop/file-provider xattrs before checking exported `.app`
+- for public macOS distribution you still need proper Developer ID signing and notarization
 
-Current packaging uses ad-hoc signing by default for local distribution. For public release, use Developer ID signing plus notarization.
+## Developer ID And Notarization
 
-## Signed and notarized release
+For public distribution you still need:
 
-1. Find your signing identities:
+- `Developer ID Application`
+- `Developer ID Installer`
+- notarization with `notarytool`
 
-```bash
-security find-identity -v -p codesigning
-```
+Relevant scripts:
 
-2. Build signed artifacts:
+- `/Users/egormasasin/Desktop/VLESSAPP/scripts/package_release.sh`
+- `/Users/egormasasin/Desktop/VLESSAPP/scripts/notarize_release.sh`
+
+Example flow:
 
 ```bash
 cd /Users/egormasasin/Desktop/VLESSAPP
@@ -75,107 +213,37 @@ APP_SIGN_IDENTITY="Developer ID Application: YOUR NAME (TEAMID)" \
 INSTALLER_SIGN_IDENTITY="Developer ID Installer: YOUR NAME (TEAMID)" \
 DMG_SIGN_IDENTITY="Developer ID Application: YOUR NAME (TEAMID)" \
 ./scripts/package_release.sh
-```
 
-3. Store notarization credentials in Keychain once:
-
-```bash
 xcrun notarytool store-credentials TUANETBOX_NOTARY \
   --apple-id "you@example.com" \
   --team-id "TEAMID" \
   --password "app-specific-password"
-```
 
-4. Notarize the installer package:
-
-```bash
 NOTARY_KEYCHAIN_PROFILE="TUANETBOX_NOTARY" \
 ./scripts/notarize_release.sh /Users/egormasasin/Desktop/VLESSAPP/dist/TUANETBOX.pkg
 ```
 
-You can notarize the DMG too by passing `/Users/egormasasin/Desktop/VLESSAPP/dist/TUANETBOX.dmg` instead of the PKG.
+## Future Work Boundary
 
-## Where to place Xray binary
+The current architecture is intentionally split so the present mode remains a proxy-based desktop client, while the next major extension point is a separate `NetworkExtension` path.
 
-Supported paths (first found is used):
+Not implemented in this pass:
 
-1. `XRAY_EXECUTABLE` env var pointing to full path
-2. Bundled resource path in this project:
-   - `/Users/egormasasin/Desktop/VLESSAPP/Sources/VLESSApp/Resources/xray/xray`
-3. User Application Support path:
-   - `~/Library/Application Support/VLESSApp/bin/xray`
-
-Make sure it is executable:
-
-```bash
-chmod +x /path/to/xray
-```
-
-## VLESS import behavior
-
-Input format example:
-
-```text
-vless://UUID@server.example.com:443?encryption=none&security=tls&type=ws&host=cdn.example.com&path=%2Fws&sni=server.example.com#MyProfile
-```
-
-Parsed fields (MVP):
-
-- `id` (UUID)
-- `host/address`
-- `port`
-- `security`
-- `type` (transport)
-- `sni`
-- `flow`
-- `path`
-- `host`
-- `serviceName`
-- profile name from URL fragment (`#name`)
-
-Unsupported/extra parameters are preserved as metadata and logged as warnings.
-
-## Generated local proxy ports
-
-When connected, Xray runs with local inbounds:
-
-- SOCKS5: `127.0.0.1:10808`
-- HTTP: `127.0.0.1:10809`
-
-You can point apps/tools at those local proxy ports.
-
-## System-wide routing behavior in this version
-
-- By default, the app enables system SOCKS/HTTP/HTTPS proxy for the active macOS network service on `Connect`.
-- On `Disconnect` (or Xray failure), the app restores previous proxy settings captured before connect.
-- This makes it behave as a real desktop proxy client for system traffic.
-- It still does **not** show as a native macOS VPN tunnel because this MVP does not use Network Extension yet.
-
-## Architecture
-
-Source tree:
-
-- `Sources/VLESSApp/VLESSApp.swift` app entry + menu bar extra
-- `Sources/VLESSApp/Views/` SwiftUI views
-- `Sources/VLESSApp/ViewModels/AppViewModel.swift` state/actions (MVVM)
-- `Sources/VLESSApp/Models/` profile/state models
-- `Sources/VLESSApp/Services/`
-  - `ProfileStoreService.swift` local JSON persistence
-  - `XrayClientService.swift` parse + config generation + process launch/stop + logs
-  - `SystemProxyService.swift` active network service detection + system proxy on/off + restore
-- `Sources/VLESSApp/Utilities/` helpers
-
-## MVP TODO points for future full VPN integration
+- `NetworkExtension` packet tunnel lifecycle
+- entitlement and App Store review-specific integration
+- native VPN tunnel status / system tunnel interface
+- advanced transport/security mapping for every Xray combination
 
 Search for `TODO` in:
 
 - `/Users/egormasasin/Desktop/VLESSAPP/Sources/VLESSApp/Services/XrayClientService.swift`
 
-Those marks indicate where Network Extension based tunnel lifecycle should replace subprocess-only MVP behavior.
+Those markers show where the current subprocess/proxy mode should later be swapped for tunnel lifecycle.
 
-## Limitations
+## Current Known Limitations
 
-- Not all VLESS transport/security permutations are fully mapped
-- `kcp`, `quic`, `http` are partial support in this MVP generator
-- No Apple Network Extension packet tunnel (so no native VPN status icon/tunnel interface)
-- Process lifecycle is app-local only
+- still a proxy-based client, not a full packet-tunnel VPN app
+- diagnostics are pragmatic, but not deep network telemetry
+- not every Xray transport/security edge case is mapped yet
+- launch-at-login should be validated from `/Applications` in real release installs
+- public distribution still needs Developer ID signing and notarization

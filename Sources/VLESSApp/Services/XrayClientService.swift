@@ -17,10 +17,13 @@ enum VLESSServiceError: LocalizedError {
     case invalidUserID
     case missingAddress
     case invalidPort
+    case invalidProfileName
     case xrayBinaryNotFound
     case xrayAlreadyRunning
+    case configValidationFailed(String)
     case failedToWriteConfig(String)
     case failedToStartXray(String)
+    case failedToInspectXray(String)
 
     var errorDescription: String? {
         switch self {
@@ -34,14 +37,20 @@ enum VLESSServiceError: LocalizedError {
             return "VLESS URL is missing server address"
         case .invalidPort:
             return "VLESS URL has an invalid port"
+        case .invalidProfileName:
+            return "Profile name cannot be empty"
         case .xrayBinaryNotFound:
             return "Xray binary not found. Place it at ~/Library/Application Support/TUANETBOX/bin/xray or set XRAY_EXECUTABLE."
         case .xrayAlreadyRunning:
             return "Xray is already running"
+        case .configValidationFailed(let details):
+            return "Generated Xray config is invalid: \(details)"
         case .failedToWriteConfig(let details):
             return "Failed to write Xray config: \(details)"
         case .failedToStartXray(let details):
             return "Failed to start Xray: \(details)"
+        case .failedToInspectXray(let details):
+            return "Failed to inspect Xray binary: \(details)"
         }
     }
 }
@@ -64,7 +73,41 @@ final class XrayClientService {
         "mode", "packetencoding", "headertype", "seed", "quicsecurity", "key"
     ]
 
-    func parseVLESSURL(_ raw: String) throws -> ParsedVLESSResult {
+    func inspectXrayBinary() -> XrayBinaryStatus {
+        do {
+            guard let executableURL = try resolveXrayExecutable() else {
+                return .unavailable
+            }
+
+            let fileManager = FileManager.default
+            if !fileManager.isExecutableFile(atPath: executableURL.path) {
+                do {
+                    try makeExecutableIfNeeded(executableURL)
+                } catch {
+                    return XrayBinaryStatus(
+                        state: .invalid("Xray exists but could not be marked executable: \(error.localizedDescription)"),
+                        executablePath: executableURL.path,
+                        versionLine: nil
+                    )
+                }
+            }
+
+            let versionLine = try fetchVersionLine(for: executableURL)
+            return XrayBinaryStatus(
+                state: .available,
+                executablePath: executableURL.path,
+                versionLine: versionLine
+            )
+        } catch {
+            return XrayBinaryStatus(
+                state: .invalid(error.localizedDescription),
+                executablePath: nil,
+                versionLine: nil
+            )
+        }
+    }
+
+    func parseVLESSURL(_ raw: String, overrideName: String? = nil) throws -> ParsedVLESSResult {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let components = URLComponents(string: trimmed),
               components.scheme?.lowercased() == "vless" else {
@@ -99,7 +142,10 @@ final class XrayClientService {
         }
 
         let fragmentName = components.fragment?.removingPercentEncoding
-        let name = (fragmentName?.isEmpty == false) ? fragmentName! : "\(host):\(port)"
+        let resolvedName = nonEmpty(overrideName) ?? fragmentName ?? "\(host):\(port)"
+        guard let name = nonEmpty(resolvedName) else {
+            throw VLESSServiceError.invalidProfileName
+        }
 
         let pathFromQuery = query["path"]
         let pathFromURL: String? = {
@@ -332,6 +378,7 @@ final class XrayClientService {
             ]
         ]
 
+        try validateGeneratedConfig(config)
         let data = try JSONSerialization.data(withJSONObject: config, options: [.prettyPrinted, .sortedKeys])
         return GeneratedXrayConfig(data: data, warnings: warnings)
     }
@@ -344,67 +391,79 @@ final class XrayClientService {
 
             expectedStop = false
             dispatchState(.connecting)
+            var configURL: URL?
+            var stdout: Pipe?
+            var stderr: Pipe?
 
-            let generatedConfig = try generateXrayConfig(for: profile)
-            for warning in generatedConfig.warnings {
-                dispatchLog("[warning] \(warning)")
-            }
-
-            let configURL: URL
             do {
-                configURL = try writeTemporaryConfig(generatedConfig.data)
-            } catch {
-                throw VLESSServiceError.failedToWriteConfig(error.localizedDescription)
-            }
-
-            guard let executableURL = try resolveXrayExecutable() else {
-                throw VLESSServiceError.xrayBinaryNotFound
-            }
-            try makeExecutableIfNeeded(executableURL)
-
-            let process = Process()
-            let stdout = Pipe()
-            let stderr = Pipe()
-
-            process.executableURL = executableURL
-            process.arguments = ["run", "-c", configURL.path]
-            process.standardOutput = stdout
-            process.standardError = stderr
-
-            stdout.fileHandleForReading.readabilityHandler = { [weak self] handle in
-                let data = handle.availableData
-                guard !data.isEmpty else { return }
-                self?.dispatchDataAsLog(data)
-            }
-
-            stderr.fileHandleForReading.readabilityHandler = { [weak self] handle in
-                let data = handle.availableData
-                guard !data.isEmpty else { return }
-                self?.dispatchDataAsLog(data)
-            }
-
-            process.terminationHandler = { [weak self] terminatedProcess in
-                self?.queue.async {
-                    self?.handleTermination(of: terminatedProcess)
+                let generatedConfig = try generateXrayConfig(for: profile)
+                for warning in generatedConfig.warnings {
+                    dispatchLog("[warning] \(warning)")
                 }
-            }
 
-            do {
-                try process.run()
+                do {
+                    configURL = try writeTemporaryConfig(generatedConfig.data)
+                } catch {
+                    throw VLESSServiceError.failedToWriteConfig(error.localizedDescription)
+                }
+
+                guard let executableURL = try resolveXrayExecutable() else {
+                    throw VLESSServiceError.xrayBinaryNotFound
+                }
+                try makeExecutableIfNeeded(executableURL)
+                try validateConfigFile(at: configURL!, with: executableURL)
+
+                let process = Process()
+                stdout = Pipe()
+                stderr = Pipe()
+
+                process.executableURL = executableURL
+                process.arguments = ["run", "-c", configURL!.path]
+                process.standardOutput = stdout
+                process.standardError = stderr
+
+                stdout?.fileHandleForReading.readabilityHandler = { [weak self] handle in
+                    let data = handle.availableData
+                    guard !data.isEmpty else { return }
+                    self?.dispatchDataAsLog(data)
+                }
+
+                stderr?.fileHandleForReading.readabilityHandler = { [weak self] handle in
+                    let data = handle.availableData
+                    guard !data.isEmpty else { return }
+                    self?.dispatchDataAsLog(data)
+                }
+
+                process.terminationHandler = { [weak self] terminatedProcess in
+                    self?.queue.async {
+                        self?.handleTermination(of: terminatedProcess)
+                    }
+                }
+
+                do {
+                    try process.run()
+                } catch {
+                    throw VLESSServiceError.failedToStartXray(error.localizedDescription)
+                }
+
+                self.process = process
+                self.stdoutPipe = stdout
+                self.stderrPipe = stderr
+                self.activeConfigURL = configURL
+
+                dispatchLog("[system] Xray started (pid: \(process.processIdentifier))")
+                dispatchLog("[system] Local SOCKS5 proxy: 127.0.0.1:\(AppConstants.Ports.socks)")
+                dispatchLog("[system] Local HTTP proxy: 127.0.0.1:\(AppConstants.Ports.http)")
+                dispatchState(.connected)
             } catch {
-                cleanupResources(configURL: configURL, stdout: stdout, stderr: stderr)
-                throw VLESSServiceError.failedToStartXray(error.localizedDescription)
+                if let configURL, let stdout, let stderr {
+                    cleanupResources(configURL: configURL, stdout: stdout, stderr: stderr)
+                } else if let configURL {
+                    try? FileManager.default.removeItem(at: configURL)
+                }
+                dispatchState(.failed(error.localizedDescription))
+                throw error
             }
-
-            self.process = process
-            self.stdoutPipe = stdout
-            self.stderrPipe = stderr
-            self.activeConfigURL = configURL
-
-            dispatchLog("[system] Xray started (pid: \(process.processIdentifier))")
-            dispatchLog("[system] Local SOCKS5 proxy: 127.0.0.1:10808")
-            dispatchLog("[system] Local HTTP proxy: 127.0.0.1:10809")
-            dispatchState(.connected)
 
             // TODO: Replace subprocess lifecycle with Network Extension tunnel management
             // when moving from local proxy MVP to full system VPN mode.
@@ -434,6 +493,27 @@ final class XrayClientService {
             }
 
             // TODO: Future Network Extension cleanup should happen here once integrated.
+        }
+    }
+
+    func shutdownForApplicationTermination() {
+        queue.sync {
+            guard let process else { return }
+
+            expectedStop = true
+            stdoutPipe?.fileHandleForReading.readabilityHandler = nil
+            stderrPipe?.fileHandleForReading.readabilityHandler = nil
+
+            if process.isRunning {
+                process.terminate()
+                usleep(300_000)
+                if process.isRunning {
+                    kill(process.processIdentifier, SIGKILL)
+                }
+                process.waitUntilExit()
+            }
+
+            cleanupProcessArtifacts()
         }
     }
 
@@ -483,7 +563,7 @@ final class XrayClientService {
 
     private func writeTemporaryConfig(_ data: Data) throws -> URL {
         let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("TUANETBOX", isDirectory: true)
+            .appendingPathComponent(AppConstants.productName, isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
 
         let fileURL = dir.appendingPathComponent("xray-\(UUID().uuidString).json")
@@ -499,6 +579,15 @@ final class XrayClientService {
             if fm.fileExists(atPath: envURL.path) {
                 return envURL
             }
+        }
+
+        let pathCandidates = [
+            "/opt/homebrew/bin/xray",
+            "/usr/local/bin/xray",
+            "/usr/bin/xray"
+        ].map(URL.init(fileURLWithPath:))
+        for candidate in pathCandidates where fm.fileExists(atPath: candidate.path) {
+            return candidate
         }
 
         for installedURL in appSupportXrayCandidates() where fm.fileExists(atPath: installedURL.path) {
@@ -535,7 +624,7 @@ final class XrayClientService {
         let baseDirectory = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
 
         return [
-            baseDirectory.appendingPathComponent("TUANETBOX", isDirectory: true),
+            baseDirectory.appendingPathComponent(AppConstants.appSupportDirectoryName, isDirectory: true),
             baseDirectory.appendingPathComponent("VLESSApp", isDirectory: true)
         ].map {
             $0.appendingPathComponent("bin", isDirectory: true)
@@ -608,10 +697,81 @@ final class XrayClientService {
         }
     }
 
+    private func validateConfigFile(at configURL: URL, with executableURL: URL) throws {
+        let process = Process()
+        let stdout = Pipe()
+        let stderr = Pipe()
+
+        process.executableURL = executableURL
+        process.arguments = ["run", "-test", "-c", configURL.path]
+        process.standardOutput = stdout
+        process.standardError = stderr
+
+        do {
+            try process.run()
+        } catch {
+            throw VLESSServiceError.configValidationFailed(error.localizedDescription)
+        }
+
+        process.waitUntilExit()
+
+        let stdoutText = String(data: stdout.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        let stderrText = String(data: stderr.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        guard process.terminationStatus == 0 else {
+            let message = [stderrText, stdoutText]
+                .joined(separator: "\n")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            throw VLESSServiceError.configValidationFailed(message.isEmpty ? "xray -test failed" : message)
+        }
+    }
+
+    private func fetchVersionLine(for executableURL: URL) throws -> String? {
+        let process = Process()
+        let stdout = Pipe()
+        let stderr = Pipe()
+
+        process.executableURL = executableURL
+        process.arguments = ["version"]
+        process.standardOutput = stdout
+        process.standardError = stderr
+
+        do {
+            try process.run()
+        } catch {
+            throw VLESSServiceError.failedToInspectXray(error.localizedDescription)
+        }
+
+        process.waitUntilExit()
+
+        let stdoutText = String(data: stdout.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        let stderrText = String(data: stderr.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        guard process.terminationStatus == 0 else {
+            let message = [stderrText, stdoutText]
+                .joined(separator: "\n")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            throw VLESSServiceError.failedToInspectXray(message.isEmpty ? "version command failed" : message)
+        }
+
+        return stdoutText
+            .split(whereSeparator: \.isNewline)
+            .map(String.init)
+            .first(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
+    }
+
+    private func validateGeneratedConfig(_ config: [String: Any]) throws {
+        guard JSONSerialization.isValidJSONObject(config) else {
+            throw VLESSServiceError.configValidationFailed("top-level JSON object is invalid")
+        }
+    }
+
     private func normalizedTransport(_ transport: String, warnings: inout [String]) -> String {
         switch transport.lowercased() {
         case "tcp", "raw":
             return "tcp"
+        case "xhttp":
+            return "splithttp"
+        case "h2":
+            return "http"
         case "ws", "grpc", "httpupgrade", "splithttp", "kcp", "quic", "http":
             return transport.lowercased()
         default:
@@ -622,6 +782,9 @@ final class XrayClientService {
 
     private func normalizedSecurity(_ security: String, warnings: inout [String]) -> String {
         switch security.lowercased() {
+        case "xtls":
+            warnings.append("Security 'xtls' is treated as 'tls' in this product foundation.")
+            return "tls"
         case "none", "tls", "reality":
             return security.lowercased()
         default:

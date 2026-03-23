@@ -32,7 +32,7 @@ final class ConnectionDiagnosticsService {
         return diagnostics
     }
 
-    private func resolveIPAddress(for host: String) -> String? {
+    func resolveIPAddress(for host: String) -> String? {
         var hints = addrinfo(
             ai_flags: AI_ADDRCONFIG,
             ai_family: AF_UNSPEC,
@@ -84,7 +84,7 @@ final class ConnectionDiagnosticsService {
         return String(cString: hostBuffer)
     }
 
-    private func ping(host: String) -> Double? {
+    func ping(host: String) -> Double? {
         let process = Process()
         let stdout = Pipe()
         let stderr = Pipe()

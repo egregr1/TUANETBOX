@@ -10,13 +10,13 @@ enum ConnectionState: Equatable {
     var displayText: String {
         switch self {
         case .disconnected:
-            return "Disconnected"
+            return "Отключено"
         case .connecting:
-            return "Connecting..."
+            return "Подключение..."
         case .connected:
-            return "Connected"
+            return "Подключено"
         case .disconnecting:
-            return "Disconnecting..."
+            return "Отключение..."
         case .failed(let message):
             return "Failed: \(message)"
         }

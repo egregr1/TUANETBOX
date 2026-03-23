@@ -1,13 +1,16 @@
 import AppKit
 import Foundation
+import UniformTypeIdentifiers
 
 @MainActor
 final class AppViewModel: ObservableObject {
     @Published var importURLText = ""
+    @Published var importValidationMessage: String?
     @Published var profiles: [VLESSProfile] = []
     @Published var selectedProfileID: UUID? {
         didSet {
             if oldValue != selectedProfileID {
+                persistState()
                 refreshDiagnostics()
             }
         }
@@ -25,43 +28,60 @@ final class AppViewModel: ObservableObject {
     @Published private(set) var connectionState: ConnectionState = .disconnected
     @Published private(set) var connectedProfileID: UUID?
     @Published private(set) var lastUsedProfileID: UUID?
-    @Published private(set) var systemProxyStatusLine = "System proxy: Off"
+    @Published private(set) var systemProxyStatusLine = "Системный прокси: Выкл"
     @Published private(set) var diagnostics = ConnectionDiagnostics.empty
     @Published private(set) var isRefreshingDiagnostics = false
+    @Published private(set) var xrayBinaryStatus = XrayBinaryStatus.unavailable
+    @Published private(set) var profilePingByID: [UUID: Double] = [:]
 
     @Published private(set) var logs: [String] = []
     @Published var alertMessage: String?
+    @Published var configErrorMessage: String?
+    @Published var runtimeErrorMessage: String?
+    @Published var profileEditorDraft = ProfileEditorDraft.empty
+    @Published var isPresentingProfileEditor = false
+    @Published private(set) var pendingDeleteProfile: VLESSProfile?
 
     private let profileStore: ProfileStoreService
     private let xrayService: XrayClientService
     private let systemProxyService: SystemProxyService
     private let diagnosticsService: ConnectionDiagnosticsService
     private let launchAtLoginService: LaunchAtLoginService
+    private let profileTransferService: ProfileTransferService
+    private let proxySessionStore: ProxySessionStoreService
 
-    private let localSocksPort = 10808
-    private let localHTTPPort = 10809
+    private let localSocksPort = AppConstants.Ports.socks
+    private let localHTTPPort = AppConstants.Ports.http
 
     private var proxySnapshot: ProxySnapshot?
     private var systemProxyEnabledByApp = false
     private var diagnosticsTask: Task<Void, Never>?
+    private var profilePingTask: Task<Void, Never>?
 
     init(
         profileStore: ProfileStoreService = ProfileStoreService(),
         xrayService: XrayClientService = XrayClientService(),
         systemProxyService: SystemProxyService = SystemProxyService(),
         diagnosticsService: ConnectionDiagnosticsService = ConnectionDiagnosticsService(),
-        launchAtLoginService: LaunchAtLoginService = LaunchAtLoginService()
+        launchAtLoginService: LaunchAtLoginService = LaunchAtLoginService(),
+        profileTransferService: ProfileTransferService = ProfileTransferService(),
+        proxySessionStore: ProxySessionStoreService = ProxySessionStoreService()
     ) {
         self.profileStore = profileStore
         self.xrayService = xrayService
         self.systemProxyService = systemProxyService
         self.diagnosticsService = diagnosticsService
         self.launchAtLoginService = launchAtLoginService
+        self.profileTransferService = profileTransferService
+        self.proxySessionStore = proxySessionStore
 
         bindServiceCallbacks()
+        recoverProxyStateIfNeeded()
         loadPersistedState()
         syncLaunchAtLoginState()
+        refreshXrayBinaryStatus()
         refreshDiagnostics()
+        refreshProfilePings()
     }
 
     var canConnect: Bool {
@@ -80,7 +100,7 @@ final class AppViewModel: ObservableObject {
     var connectedProfileName: String {
         guard let connectedProfileID,
               let profile = profiles.first(where: { $0.id == connectedProfileID }) else {
-            return "None"
+            return "Нет"
         }
         return profile.name
     }
@@ -97,34 +117,78 @@ final class AppViewModel: ObservableObject {
         logs.joined(separator: "\n")
     }
 
+    var hasProfiles: Bool {
+        !profiles.isEmpty
+    }
+
+    func pingText(for profileID: UUID) -> String {
+        guard let ping = profilePingByID[profileID] else {
+            return "—"
+        }
+        return "\(Int(ping.rounded())) ms"
+    }
+
     func importProfileFromText() {
+        importValidationMessage = nil
         let input = importURLText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !input.isEmpty else {
-            alertMessage = "Paste a VLESS URL first."
+            importValidationMessage = "Сначала вставь VLESS-ссылку."
             return
         }
 
-        do {
-            let result = try xrayService.parseVLESSURL(input)
-            if isDuplicate(profile: result.profile) {
-                alertMessage = "A matching profile already exists."
-                return
+        let links = extractProfileLinks(from: input)
+        guard !links.isEmpty else {
+            importValidationMessage = "VLESS-ссылки не найдены."
+            return
+        }
+
+        var importedCount = 0
+        var failures: [String] = []
+
+        for link in links {
+            do {
+                let result = try createOrUpdateProfile(
+                    from: link,
+                    customName: nil,
+                    editingProfileID: nil
+                )
+                appendLog("[system] Импортирован профиль '\(result.profile.name)'.")
+                consumeProfileWarnings(result.warnings)
+                importedCount += 1
+            } catch {
+                failures.append(error.localizedDescription)
+                appendLog("[error] Import failed: \(error.localizedDescription)")
             }
+        }
 
-            profiles.insert(result.profile, at: 0)
-            selectedProfileID = result.profile.id
-            appendLog("[system] Imported profile '\(result.profile.name)'.")
-
-            for warning in result.warnings {
-                appendLog("[warning] \(warning)")
-            }
-
+        if importedCount > 0 {
             importURLText = ""
-            persistState()
-            refreshDiagnostics()
+        }
+
+        if !failures.isEmpty {
+            importValidationMessage = importedCount > 0
+                ? "Импортировано \(importedCount), пропущено \(failures.count). Подробности смотри в логах."
+                : failures[0]
+        }
+    }
+
+    func importProfilesFromFile() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.plainText, .json]
+
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+
+        do {
+            let data = try Data(contentsOf: url)
+            let links = try profileTransferService.loadProfileLinks(from: data)
+            importURLText = links.joined(separator: "\n")
+            importProfileFromText()
         } catch {
-            alertMessage = error.localizedDescription
-            appendLog("[error] Import failed: \(error.localizedDescription)")
+            importValidationMessage = error.localizedDescription
+            appendLog("[error] Не удалось импортировать файл: \(error.localizedDescription)")
         }
     }
 
@@ -133,37 +197,164 @@ final class AppViewModel: ObservableObject {
         guard let text = pasteboard.string(forType: .string)?
             .trimmingCharacters(in: .whitespacesAndNewlines),
               !text.isEmpty else {
-            alertMessage = "Clipboard is empty."
+            alertMessage = "Буфер обмена пуст."
             return
         }
 
         importURLText = text
-        appendLog("[system] Pasted VLESS URL from clipboard.")
+        importValidationMessage = nil
+        appendLog("[system] VLESS-ссылка вставлена из буфера обмена.")
     }
 
-    func removeSelectedProfile() {
-        guard let selectedProfile else { return }
+    func presentCreateProfileEditor(prefilledURL: String? = nil) {
+        profileEditorDraft = .create(url: prefilledURL ?? importURLText.trimmingCharacters(in: .whitespacesAndNewlines))
+        isPresentingProfileEditor = true
+    }
 
-        if connectedProfileID == selectedProfile.id {
+    func presentEditSelectedProfile() {
+        guard let selectedProfile else {
+            alertMessage = "Сначала выбери профиль."
+            return
+        }
+
+        profileEditorDraft = .edit(profile: selectedProfile)
+        isPresentingProfileEditor = true
+    }
+
+    func saveProfileEditor() {
+        profileEditorDraft.validationMessage = nil
+
+        let trimmedURL = profileEditorDraft.url.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedName = profileEditorDraft.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let editingProfileID: UUID? = {
+            if case .edit(let profileID) = profileEditorDraft.mode {
+                return profileID
+            }
+            return nil
+        }()
+
+        do {
+            let result = try createOrUpdateProfile(
+                from: trimmedURL,
+                customName: trimmedName.isEmpty ? nil : trimmedName,
+                editingProfileID: editingProfileID
+            )
+            consumeProfileWarnings(result.warnings)
+            isPresentingProfileEditor = false
+            importURLText = ""
+            appendLog("[system] Сохранен профиль '\(result.profile.name)'.")
+        } catch {
+            profileEditorDraft.validationMessage = error.localizedDescription
+        }
+    }
+
+    func requestDeleteSelectedProfile() {
+        guard let selectedProfile else { return }
+        pendingDeleteProfile = selectedProfile
+    }
+
+    func exportSelectedProfile() {
+        guard let selectedProfile else {
+            alertMessage = "Сначала выбери профиль."
+            return
+        }
+
+        do {
+            let data = try profileTransferService.profileLinksData(for: [selectedProfile])
+            let panel = NSSavePanel()
+            panel.allowedContentTypes = [.plainText]
+            panel.nameFieldStringValue = "\(selectedProfile.name).txt"
+            guard panel.runModal() == .OK, let url = panel.url else { return }
+            try data.write(to: url, options: .atomic)
+            appendLog("[system] Экспортирован профиль '\(selectedProfile.name)'.")
+        } catch {
+            alertMessage = error.localizedDescription
+            appendLog("[error] Не удалось экспортировать профиль: \(error.localizedDescription)")
+        }
+    }
+
+    func exportBackup() {
+        do {
+            let data = try profileTransferService.backupData(for: profiles)
+            let panel = NSSavePanel()
+            panel.allowedContentTypes = [.json]
+            panel.nameFieldStringValue = "TUANETBOX-Profiles.json"
+            guard panel.runModal() == .OK, let url = panel.url else { return }
+            try data.write(to: url, options: .atomic)
+            appendLog("[system] Экспортирована резервная копия: \(profiles.count) проф.")
+        } catch {
+            alertMessage = error.localizedDescription
+            appendLog("[error] Не удалось экспортировать резервную копию: \(error.localizedDescription)")
+        }
+    }
+
+    func restoreBackup() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.json]
+
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+
+        do {
+            let data = try Data(contentsOf: url)
+            let restoredProfiles = try profileTransferService.loadBackup(from: data)
+            var importedCount = 0
+            var skippedCount = 0
+
+            for profile in restoredProfiles {
+                if isDuplicate(profile: profile) {
+                    skippedCount += 1
+                    continue
+                }
+                profiles.append(profile)
+                importedCount += 1
+            }
+
+            profiles.sort(by: { $0.createdAt > $1.createdAt })
+            if selectedProfileID == nil {
+                selectedProfileID = profiles.first?.id
+            }
+            persistState()
+            refreshDiagnostics()
+            appendLog("[system] Восстановлено \(importedCount) профилей. Пропущено дублей: \(skippedCount).")
+            refreshProfilePings()
+        } catch {
+            alertMessage = error.localizedDescription
+            appendLog("[error] Не удалось восстановить резервную копию: \(error.localizedDescription)")
+        }
+    }
+
+    func cancelPendingDeletion() {
+        pendingDeleteProfile = nil
+    }
+
+    func confirmDeletePendingProfile() {
+        guard let profile = pendingDeleteProfile else { return }
+        pendingDeleteProfile = nil
+
+        if connectedProfileID == profile.id {
             disconnect()
         }
 
-        profiles.removeAll { $0.id == selectedProfile.id }
-        if selectedProfileID == selectedProfile.id {
+        profiles.removeAll { $0.id == profile.id }
+        if selectedProfileID == profile.id {
             selectedProfileID = profiles.first?.id
         }
-        if lastUsedProfileID == selectedProfile.id {
+        if lastUsedProfileID == profile.id {
             lastUsedProfileID = nil
         }
 
-        appendLog("[system] Removed profile '\(selectedProfile.name)'.")
+        appendLog("[system] Удален профиль '\(profile.name)'.")
         persistState()
         refreshDiagnostics()
+        refreshProfilePings()
     }
 
     func connectSelectedProfile() {
         guard let profile = selectedProfile else {
-            alertMessage = "Select a profile first."
+            alertMessage = "Сначала выбери профиль."
             return
         }
         connect(profile)
@@ -172,7 +363,7 @@ final class AppViewModel: ObservableObject {
     func connectLastUsedProfile() {
         guard let lastUsedProfileID,
               let profile = profiles.first(where: { $0.id == lastUsedProfileID }) else {
-            alertMessage = "No last used profile available."
+            alertMessage = "Нет последнего использованного профиля."
             return
         }
 
@@ -191,6 +382,7 @@ final class AppViewModel: ObservableObject {
     }
 
     func disconnect() {
+        configErrorMessage = nil
         restoreSystemProxyIfNeeded(trigger: "disconnect")
         xrayService.disconnect()
     }
@@ -203,7 +395,7 @@ final class AppViewModel: ObservableObject {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         pasteboard.setString(logsText, forType: .string)
-        appendLog("[system] Logs copied to clipboard.")
+        appendLog("[system] Логи скопированы в буфер обмена.")
     }
 
     func refreshDiagnostics() {
@@ -229,12 +421,43 @@ final class AppViewModel: ObservableObject {
         }
     }
 
+    func refreshProfilePings() {
+        let currentProfiles = profiles
+        profilePingTask?.cancel()
+
+        if currentProfiles.isEmpty {
+            profilePingByID = [:]
+            return
+        }
+
+        profilePingTask = Task.detached(priority: .utility) { [diagnosticsService] in
+            var results: [UUID: Double] = [:]
+
+            for profile in currentProfiles {
+                if Task.isCancelled { return }
+                if let ping = diagnosticsService.ping(host: profile.address) {
+                    results[profile.id] = ping
+                }
+            }
+
+            guard !Task.isCancelled else { return }
+            let finalResults = results
+            await MainActor.run {
+                self.profilePingByID = finalResults
+            }
+        }
+    }
+
+    func refreshXrayBinaryStatus() {
+        xrayBinaryStatus = xrayService.inspectXrayBinary()
+    }
+
     func updateLaunchAtLogin(_ enabled: Bool) {
         do {
             try launchAtLoginService.setEnabled(enabled)
             launchAtLoginEnabled = enabled
             persistState()
-            appendLog("[system] Launch at login \(enabled ? "enabled" : "disabled").")
+            appendLog("[system] Автозапуск \(enabled ? "включен" : "выключен").")
         } catch {
             launchAtLoginEnabled = launchAtLoginService.isEnabled()
             alertMessage = error.localizedDescription
@@ -242,8 +465,16 @@ final class AppViewModel: ObservableObject {
         }
     }
 
+    func prepareForApplicationTermination() {
+        restoreSystemProxyIfNeeded(trigger: "app quit")
+        xrayService.shutdownForApplicationTermination()
+    }
+
     private func connect(_ profile: VLESSProfile) {
         guard canConnect else { return }
+        configErrorMessage = nil
+        runtimeErrorMessage = nil
+        importValidationMessage = nil
 
         do {
             try xrayService.connect(profile: profile)
@@ -259,25 +490,27 @@ final class AppViewModel: ObservableObject {
                     )
                     proxySnapshot = activation.snapshot
                     systemProxyEnabledByApp = true
-                    systemProxyStatusLine = "System proxy: On (\(activation.serviceName))"
-                    appendLog("[system] System proxy enabled for '\(activation.serviceName)'.")
+                    try? proxySessionStore.save(snapshot: activation.snapshot)
+                    systemProxyStatusLine = "Системный прокси: Вкл (\(activation.serviceName))"
+                    appendLog("[system] Системный прокси включен для '\(activation.serviceName)'.")
                     refreshDiagnostics()
                 } catch {
                     connectedProfileID = nil
-                    systemProxyStatusLine = "System proxy: Error"
-                    appendLog("[error] Failed to enable system proxy: \(error.localizedDescription)")
-                    alertMessage = "Xray started, but system proxy could not be enabled. Connection was stopped. Error: \(error.localizedDescription)"
+                    systemProxyStatusLine = "Системный прокси: Ошибка"
+                    appendLog("[error] Не удалось включить системный прокси: \(error.localizedDescription)")
+                    runtimeErrorMessage = "Xray запустился, но системный прокси macOS включить не удалось."
+                    alertMessage = "Xray запустился, но системный прокси включить не удалось. Подключение остановлено. Ошибка: \(error.localizedDescription)"
                     xrayService.disconnect()
                 }
             } else {
-                systemProxyStatusLine = "System proxy: Off (manual mode)"
-                appendLog("[system] Manual proxy mode: use 127.0.0.1:\(localSocksPort) or 127.0.0.1:\(localHTTPPort).")
+                systemProxyStatusLine = "Системный прокси: Выкл (ручной режим)"
+                appendLog("[system] Ручной режим: используй 127.0.0.1:\(localSocksPort) или 127.0.0.1:\(localHTTPPort).")
                 refreshDiagnostics()
             }
         } catch {
             connectedProfileID = nil
-            alertMessage = error.localizedDescription
-            appendLog("[error] Connection failed: \(error.localizedDescription)")
+            assignConnectionError(error)
+            appendLog("[error] Ошибка подключения: \(error.localizedDescription)")
         }
     }
 
@@ -293,6 +526,8 @@ final class AppViewModel: ObservableObject {
 
             switch state {
             case .connected:
+                configErrorMessage = nil
+                runtimeErrorMessage = nil
                 if connectedProfileID == nil {
                     connectedProfileID = selectedProfileID
                 }
@@ -301,14 +536,15 @@ final class AppViewModel: ObservableObject {
                 connectedProfileID = nil
                 restoreSystemProxyIfNeeded(trigger: "xray stopped")
                 if !systemProxyEnabledByApp && proxySnapshot == nil && proxyMode == .system {
-                    systemProxyStatusLine = "System proxy: Off"
+                    systemProxyStatusLine = "Системный прокси: Выкл"
                 }
                 refreshDiagnostics()
             case .failed:
                 connectedProfileID = nil
+                runtimeErrorMessage = state.displayText
                 restoreSystemProxyIfNeeded(trigger: "xray failure")
                 if !systemProxyEnabledByApp && proxySnapshot == nil {
-                    systemProxyStatusLine = "System proxy: Off"
+                    systemProxyStatusLine = "Системный прокси: Выкл"
                 }
                 refreshDiagnostics()
             case .connecting, .disconnecting:
@@ -324,12 +560,14 @@ final class AppViewModel: ObservableObject {
 
         do {
             try systemProxyService.restore(from: proxySnapshot)
-            appendLog("[system] Restored previous system proxy settings (\(trigger)).")
-            systemProxyStatusLine = "System proxy: Restored (\(proxySnapshot.serviceName))"
+            proxySessionStore.clear()
+            appendLog("[system] Восстановлены предыдущие настройки системного прокси (\(trigger)).")
+            systemProxyStatusLine = "Системный прокси: Восстановлен (\(proxySnapshot.serviceName))"
         } catch {
-            appendLog("[error] Failed to restore previous system proxy settings: \(error.localizedDescription)")
-            alertMessage = "Failed to restore previous system proxy settings: \(error.localizedDescription)"
-            systemProxyStatusLine = "System proxy: Restore failed"
+            proxySessionStore.clear()
+            appendLog("[error] Не удалось восстановить предыдущие настройки системного прокси: \(error.localizedDescription)")
+            alertMessage = "Не удалось восстановить предыдущие настройки системного прокси: \(error.localizedDescription)"
+            systemProxyStatusLine = "Системный прокси: Ошибка восстановления"
         }
 
         systemProxyEnabledByApp = false
@@ -338,8 +576,8 @@ final class AppViewModel: ObservableObject {
 
     private func appendLog(_ line: String) {
         logs.append(LogTimestamp.line(line))
-        if logs.count > 500 {
-            logs.removeFirst(logs.count - 500)
+        if logs.count > AppConstants.maxLogLines {
+            logs.removeFirst(logs.count - AppConstants.maxLogLines)
         }
     }
 
@@ -350,10 +588,11 @@ final class AppViewModel: ObservableObject {
             lastUsedProfileID = state.lastUsedProfileID
             proxyMode = state.proxyMode
             launchAtLoginEnabled = state.launchAtLoginEnabled
-            selectedProfileID = state.lastUsedProfileID ?? state.profiles.first?.id
-            appendLog("[system] Loaded \(profiles.count) saved profile(s).")
+            selectedProfileID = state.selectedProfileID ?? state.lastUsedProfileID ?? state.profiles.first?.id
+            appendLog("[system] Загружено сохраненных профилей: \(profiles.count).")
+            refreshProfilePings()
         } catch {
-            appendLog("[error] Failed to load saved profiles: \(error.localizedDescription)")
+            appendLog("[error] Не удалось загрузить сохраненные профили: \(error.localizedDescription)")
         }
     }
 
@@ -361,6 +600,7 @@ final class AppViewModel: ObservableObject {
         let state = PersistedAppState(
             profiles: profiles,
             lastUsedProfileID: lastUsedProfileID,
+            selectedProfileID: selectedProfileID,
             proxyMode: proxyMode,
             launchAtLoginEnabled: launchAtLoginEnabled
         )
@@ -375,9 +615,32 @@ final class AppViewModel: ObservableObject {
         launchAtLoginEnabled = launchAtLoginService.isEnabled()
     }
 
+    private func recoverProxyStateIfNeeded() {
+        guard let snapshot = (try? proxySessionStore.load()) ?? nil else {
+            return
+        }
+
+        do {
+            try systemProxyService.restore(from: snapshot)
+            appendLog("[system] Восстановлено зависшее состояние системного прокси после прошлого запуска.")
+        } catch {
+            do {
+                try systemProxyService.disableManagedProxy(serviceName: snapshot.serviceName)
+                appendLog("[warning] Forced proxy cleanup for '\(snapshot.serviceName)' after failed restore.")
+            } catch {
+                appendLog("[error] Failed to clean stale system proxy state: \(error.localizedDescription)")
+            }
+        }
+
+        proxySessionStore.clear()
+        systemProxyEnabledByApp = false
+        proxySnapshot = nil
+        systemProxyStatusLine = "Системный прокси: Выкл"
+    }
+
     private func applyProxyModeWhileConnected() {
         guard connectionState == .connected else {
-            systemProxyStatusLine = proxyMode == .system ? "System proxy: Off" : "System proxy: Off (manual mode)"
+            systemProxyStatusLine = proxyMode == .system ? "Системный прокси: Выкл" : "Системный прокси: Выкл (ручной режим)"
             return
         }
 
@@ -391,29 +654,112 @@ final class AppViewModel: ObservableObject {
                 )
                 proxySnapshot = activation.snapshot
                 systemProxyEnabledByApp = true
-                systemProxyStatusLine = "System proxy: On (\(activation.serviceName))"
-                appendLog("[system] System proxy enabled for '\(activation.serviceName)' after mode switch.")
+                try? proxySessionStore.save(snapshot: activation.snapshot)
+                systemProxyStatusLine = "Системный прокси: Вкл (\(activation.serviceName))"
+                appendLog("[system] Системный прокси включен для '\(activation.serviceName)' после смены режима.")
             } catch {
-                systemProxyStatusLine = "System proxy: Error"
-                alertMessage = "Failed to enable system proxy after mode switch: \(error.localizedDescription)"
-                appendLog("[error] Failed to enable system proxy after mode switch: \(error.localizedDescription)")
+                systemProxyStatusLine = "Системный прокси: Ошибка"
+                alertMessage = "Не удалось включить системный прокси после смены режима: \(error.localizedDescription)"
+                appendLog("[error] Не удалось включить системный прокси после смены режима: \(error.localizedDescription)")
             }
         case .manual:
             restoreSystemProxyIfNeeded(trigger: "mode switch")
-            systemProxyStatusLine = "System proxy: Off (manual mode)"
-            appendLog("[system] Manual proxy mode: use 127.0.0.1:\(localSocksPort) or 127.0.0.1:\(localHTTPPort).")
+            systemProxyStatusLine = "Системный прокси: Выкл (ручной режим)"
+            appendLog("[system] Ручной режим: используй 127.0.0.1:\(localSocksPort) или 127.0.0.1:\(localHTTPPort).")
         }
 
         refreshDiagnostics()
     }
 
-    private func isDuplicate(profile: VLESSProfile) -> Bool {
+    private func createOrUpdateProfile(
+        from rawURL: String,
+        customName: String?,
+        editingProfileID: UUID?
+    ) throws -> ParsedVLESSResult {
+        let result = try xrayService.parseVLESSURL(rawURL, overrideName: customName)
+        if isDuplicate(profile: result.profile, excluding: editingProfileID) {
+            throw NSError(
+                domain: AppConstants.productName,
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "Похожий профиль уже существует."]
+            )
+        }
+
+        let profile = makePersistedProfile(from: result.profile, editingProfileID: editingProfileID)
+        if let existingIndex = profiles.firstIndex(where: { $0.id == profile.id }) {
+            profiles[existingIndex] = profile
+        } else {
+            profiles.insert(profile, at: 0)
+        }
+
+        selectedProfileID = profile.id
+        persistState()
+        refreshDiagnostics()
+        refreshProfilePings()
+        return ParsedVLESSResult(profile: profile, warnings: result.warnings)
+    }
+
+    private func makePersistedProfile(from parsedProfile: VLESSProfile, editingProfileID: UUID?) -> VLESSProfile {
+        guard let editingProfileID,
+              let existingProfile = profiles.first(where: { $0.id == editingProfileID }) else {
+            return parsedProfile
+        }
+
+        var profile = parsedProfile
+        profile.id = existingProfile.id
+        profile.createdAt = existingProfile.createdAt
+        if connectedProfileID == existingProfile.id {
+            connectedProfileID = nil
+            appendLog("[warning] Активный профиль '\(existingProfile.name)' изменен. Переподключись, чтобы применить новые настройки.")
+            disconnect()
+        }
+        if lastUsedProfileID == existingProfile.id {
+            lastUsedProfileID = existingProfile.id
+        }
+        return profile
+    }
+
+    private func consumeProfileWarnings(_ warnings: [String]) {
+        for warning in warnings {
+            appendLog("[warning] \(warning)")
+        }
+    }
+
+    private func assignConnectionError(_ error: Error) {
+        let message = error.localizedDescription
+
+        if let serviceError = error as? VLESSServiceError {
+            switch serviceError {
+            case .configValidationFailed, .failedToWriteConfig:
+                configErrorMessage = message
+                runtimeErrorMessage = nil
+            case .failedToStartXray, .xrayBinaryNotFound, .xrayAlreadyRunning, .failedToInspectXray:
+                runtimeErrorMessage = message
+            default:
+                runtimeErrorMessage = message
+            }
+        } else {
+            runtimeErrorMessage = message
+        }
+
+        refreshXrayBinaryStatus()
+    }
+
+    private func isDuplicate(profile: VLESSProfile, excluding excludedID: UUID? = nil) -> Bool {
         profiles.contains(where: {
+            $0.id != excludedID &&
             $0.userID == profile.userID &&
             $0.address == profile.address &&
             $0.port == profile.port &&
             $0.transport.lowercased() == profile.transport.lowercased() &&
             $0.security.lowercased() == profile.security.lowercased()
         })
+    }
+
+    private func extractProfileLinks(from text: String) -> [String] {
+        text
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
     }
 }

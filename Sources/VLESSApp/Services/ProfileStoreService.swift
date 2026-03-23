@@ -5,13 +5,21 @@ final class ProfileStoreService {
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
 
-    init(appSupportDirectoryName: String = "TUANETBOX") {
+    init(appSupportDirectoryName: String = AppConstants.appSupportDirectoryName) {
         let fm = FileManager.default
         let appSupportURL = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent(appSupportDirectoryName, isDirectory: true)
 
-        self.stateURL = appSupportURL.appendingPathComponent("profiles-state.json")
+        self.stateURL = appSupportURL.appendingPathComponent(AppConstants.persistedStateFileName)
+        configureCoders()
+    }
 
+    init(stateURL: URL) {
+        self.stateURL = stateURL
+        configureCoders()
+    }
+
+    private func configureCoders() {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         decoder.dateDecodingStrategy = .iso8601
         encoder.dateEncodingStrategy = .iso8601

@@ -8,7 +8,7 @@ enum LaunchAtLoginError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .unavailable:
-            return "Launch at login is unavailable on this macOS version."
+            return "Автозапуск недоступен в этой версии macOS."
         case .operationFailed(let message):
             return "Failed to update launch at login: \(message)"
         }

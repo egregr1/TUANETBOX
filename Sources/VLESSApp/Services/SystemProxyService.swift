@@ -1,12 +1,12 @@
 import Foundation
 
-struct ProxyEndpointState {
+struct ProxyEndpointState: Codable {
     let enabled: Bool
     let server: String?
     let port: Int?
 }
 
-struct ProxySnapshot {
+struct ProxySnapshot: Codable {
     let serviceName: String
     let socks: ProxyEndpointState
     let web: ProxyEndpointState
@@ -43,17 +43,22 @@ final class SystemProxyService {
         let serviceName = try activeNetworkServiceName()
         let snapshot = try captureSnapshot(serviceName: serviceName)
 
-        try runNetworkSetup(["-setsocksfirewallproxy", serviceName, "127.0.0.1", String(socksPort)])
-        try runNetworkSetup(["-setsocksfirewallproxystate", serviceName, "on"])
+        do {
+            try runNetworkSetup(["-setsocksfirewallproxy", serviceName, "127.0.0.1", String(socksPort)])
+            try runNetworkSetup(["-setsocksfirewallproxystate", serviceName, "on"])
 
-        try runNetworkSetup(["-setwebproxy", serviceName, "127.0.0.1", String(httpPort)])
-        try runNetworkSetup(["-setwebproxystate", serviceName, "on"])
+            try runNetworkSetup(["-setwebproxy", serviceName, "127.0.0.1", String(httpPort)])
+            try runNetworkSetup(["-setwebproxystate", serviceName, "on"])
 
-        try runNetworkSetup(["-setsecurewebproxy", serviceName, "127.0.0.1", String(httpPort)])
-        try runNetworkSetup(["-setsecurewebproxystate", serviceName, "on"])
+            try runNetworkSetup(["-setsecurewebproxy", serviceName, "127.0.0.1", String(httpPort)])
+            try runNetworkSetup(["-setsecurewebproxystate", serviceName, "on"])
 
-        // Keep localhost out of proxy loop.
-        try runNetworkSetup(["-setproxybypassdomains", serviceName, "localhost", "127.0.0.1"])
+            // Keep localhost out of proxy loop.
+            try runNetworkSetup(["-setproxybypassdomains", serviceName, "localhost", "127.0.0.1"])
+        } catch {
+            try? restore(from: snapshot)
+            throw error
+        }
 
         return ProxyActivationResult(serviceName: serviceName, snapshot: snapshot)
     }
@@ -62,6 +67,13 @@ final class SystemProxyService {
         try apply(state: snapshot.socks, serviceName: snapshot.serviceName, kind: .socks)
         try apply(state: snapshot.web, serviceName: snapshot.serviceName, kind: .web)
         try apply(state: snapshot.secureWeb, serviceName: snapshot.serviceName, kind: .secureWeb)
+    }
+
+    func disableManagedProxy(serviceName: String) throws {
+        try runNetworkSetup(["-setsocksfirewallproxystate", serviceName, "off"])
+        try runNetworkSetup(["-setwebproxystate", serviceName, "off"])
+        try runNetworkSetup(["-setsecurewebproxystate", serviceName, "off"])
+        try runNetworkSetup(["-setproxybypassdomains", serviceName, "localhost", "127.0.0.1"])
     }
 
     private func apply(state: ProxyEndpointState, serviceName: String, kind: ProxyKind) throws {

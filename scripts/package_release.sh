@@ -8,6 +8,7 @@ APP_NAME="TUANETBOX"
 EXECUTABLE="$BUILD_DIR/VLESSApp"
 RESOURCE_BUNDLE="$BUILD_DIR/VLESSApp_VLESSApp.bundle"
 LOGO_SOURCE="$ROOT_DIR/Туанетлого.jpg"
+APP_EXPORT_PATH="$DIST_DIR/$APP_NAME.app"
 DMG_PATH="$DIST_DIR/$APP_NAME.dmg"
 ZIP_PATH="$DIST_DIR/$APP_NAME.zip"
 PKG_PATH="$DIST_DIR/$APP_NAME.pkg"
@@ -32,7 +33,7 @@ cleanup() {
 trap cleanup EXIT
 
 mkdir -p "$DIST_DIR"
-rm -rf "$DIST_DIR/$APP_NAME.app"
+rm -rf "$APP_EXPORT_PATH"
 
 echo "==> Building release"
 swift build -c release
@@ -112,6 +113,7 @@ echo "==> Bundling Xray if available"
 XRAY_CANDIDATES=(
   "${XRAY_EXECUTABLE:-}"
   "$ROOT_DIR/Sources/VLESSApp/Resources/xray/xray"
+  "$HOME/Library/Application Support/TUANETBOX/bin/xray"
   "$HOME/Library/Application Support/VLESSApp/bin/xray"
 )
 
@@ -139,6 +141,13 @@ else
   codesign --force --deep --options runtime --timestamp --sign "$APP_SIGN_IDENTITY" "$APP_DIR"
 fi
 codesign --verify --deep --strict "$APP_DIR"
+
+echo "==> Exporting app bundle"
+ditto "$APP_DIR" "$APP_EXPORT_PATH"
+xattr -cr "$APP_EXPORT_PATH"
+find "$APP_EXPORT_PATH" -exec xattr -d com.apple.provenance {} \; 2>/dev/null || true
+find "$APP_EXPORT_PATH" -exec xattr -d com.apple.FinderInfo {} \; 2>/dev/null || true
+find "$APP_EXPORT_PATH" -exec xattr -d com.apple.fileprovider.fpfs#P {} \; 2>/dev/null || true
 
 echo "==> Exporting ZIP"
 ditto -c -k --sequesterRsrc --keepParent "$APP_DIR" "$ZIP_PATH"
@@ -179,6 +188,7 @@ fi
 
 echo "==> Done"
 echo "Temporary signed app: $APP_DIR"
+echo "APP: $APP_EXPORT_PATH"
 echo "ZIP: $ZIP_PATH"
 echo "PKG: $PKG_PATH"
 echo "DMG: $DMG_PATH"

@@ -9,18 +9,18 @@ enum ProxyMode: String, Codable, CaseIterable, Identifiable {
     var displayName: String {
         switch self {
         case .system:
-            return "System"
+            return "Системный"
         case .manual:
-            return "Manual"
+            return "Ручной"
         }
     }
 
     var statusText: String {
         switch self {
         case .system:
-            return "System proxy"
+            return "Системный прокси"
         case .manual:
-            return "Manual"
+            return "Ручной"
         }
     }
 }

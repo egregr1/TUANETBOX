@@ -27,14 +27,21 @@ struct MenuBarContentView: View {
                     }
                 }
 
-                menuMetric("Profile", viewModel.connectedProfileName)
-                menuMetric("Proxy", viewModel.systemProxyStatusLine.replacingOccurrences(of: "System proxy: ", with: ""))
-                menuMetric("Ping", viewModel.diagnostics.pingMilliseconds.map { "\(Int($0.rounded())) ms" } ?? "Unavailable")
-                menuMetric("Mode", viewModel.proxyModeStatusText)
+                menuMetric("Профиль", viewModel.connectedProfileName)
+                menuMetric("Прокси", viewModel.systemProxyStatusLine.replacingOccurrences(of: "Системный прокси: ", with: ""))
+                menuMetric("Пинг", viewModel.diagnostics.pingMilliseconds.map { "\(Int($0.rounded())) ms" } ?? "Недоступно")
+                menuMetric("Режим", viewModel.proxyModeStatusText)
+                menuMetric("Xray", viewModel.xrayBinaryStatus.displayVersion)
+
+                if let xrayMessage = viewModel.xrayBinaryStatus.userMessage {
+                    Text(xrayMessage)
+                        .font(.system(size: 11, weight: .medium, design: .rounded))
+                        .foregroundStyle(BrandTheme.orange)
+                }
 
                 if !viewModel.profiles.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Profiles")
+                        Text("Профили")
                             .font(.system(size: 11, weight: .bold, design: .rounded))
                             .foregroundStyle(Color.white.opacity(0.5))
 
@@ -82,16 +89,16 @@ struct MenuBarContentView: View {
 
                 HStack(spacing: 10) {
                     AppButton(
-                        title: "Connect",
+                        title: "Подключить",
                         icon: "bolt.fill",
                         style: .primary,
-                        isEnabled: !viewModel.profiles.isEmpty && viewModel.canConnect
+                        isEnabled: !viewModel.profiles.isEmpty && viewModel.canConnect && viewModel.xrayBinaryStatus.isAvailable
                     ) {
                         viewModel.connectLastUsedProfile()
                     }
 
                     AppButton(
-                        title: "Stop",
+                        title: "Стоп",
                         icon: "power",
                         style: .secondary,
                         isEnabled: viewModel.canDisconnect
@@ -101,7 +108,7 @@ struct MenuBarContentView: View {
                 }
 
                 AppButton(
-                    title: "Open Main Window",
+                    title: "Открыть окно",
                     icon: "macwindow",
                     style: .ghost,
                     isEnabled: true
