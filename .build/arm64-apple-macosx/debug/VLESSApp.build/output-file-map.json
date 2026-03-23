@@ -1,0 +1,138 @@
+{
+  "": {
+    "swift-dependencies": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/master.swiftdeps"
+  },
+  "/Users/egormasasin/Desktop/VLESSAPP/Sources/VLESSApp/Models/ConnectionDiagnostics.swift": {
+    "dependencies": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/ConnectionDiagnostics.d",
+    "object": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/ConnectionDiagnostics.swift.o",
+    "swiftmodule": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/ConnectionDiagnostics~partial.swiftmodule",
+    "swift-dependencies": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/ConnectionDiagnostics.swiftdeps",
+    "diagnostics": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/ConnectionDiagnostics.dia"
+  },
+  "/Users/egormasasin/Desktop/VLESSAPP/Sources/VLESSApp/Models/ConnectionState.swift": {
+    "dependencies": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/ConnectionState.d",
+    "object": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/ConnectionState.swift.o",
+    "swiftmodule": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/ConnectionState~partial.swiftmodule",
+    "swift-dependencies": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/ConnectionState.swiftdeps",
+    "diagnostics": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/ConnectionState.dia"
+  },
+  "/Users/egormasasin/Desktop/VLESSAPP/Sources/VLESSApp/Models/PersistedAppState.swift": {
+    "dependencies": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/PersistedAppState.d",
+    "object": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/PersistedAppState.swift.o",
+    "swiftmodule": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/PersistedAppState~partial.swiftmodule",
+    "swift-dependencies": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/PersistedAppState.swiftdeps",
+    "diagnostics": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/PersistedAppState.dia"
+  },
+  "/Users/egormasasin/Desktop/VLESSAPP/Sources/VLESSApp/Models/ProxyMode.swift": {
+    "dependencies": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/ProxyMode.d",
+    "object": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/ProxyMode.swift.o",
+    "swiftmodule": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/ProxyMode~partial.swiftmodule",
+    "swift-dependencies": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/ProxyMode.swiftdeps",
+    "diagnostics": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/ProxyMode.dia"
+  },
+  "/Users/egormasasin/Desktop/VLESSAPP/Sources/VLESSApp/Models/VLESSProfile.swift": {
+    "dependencies": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/VLESSProfile.d",
+    "object": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/VLESSProfile.swift.o",
+    "swiftmodule": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/VLESSProfile~partial.swiftmodule",
+    "swift-dependencies": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/VLESSProfile.swiftdeps",
+    "diagnostics": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/VLESSProfile.dia"
+  },
+  "/Users/egormasasin/Desktop/VLESSAPP/Sources/VLESSApp/Services/ConnectionDiagnosticsService.swift": {
+    "dependencies": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/ConnectionDiagnosticsService.d",
+    "object": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/ConnectionDiagnosticsService.swift.o",
+    "swiftmodule": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/ConnectionDiagnosticsService~partial.swiftmodule",
+    "swift-dependencies": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/ConnectionDiagnosticsService.swiftdeps",
+    "diagnostics": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/ConnectionDiagnosticsService.dia"
+  },
+  "/Users/egormasasin/Desktop/VLESSAPP/Sources/VLESSApp/Services/LaunchAtLoginService.swift": {
+    "dependencies": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/LaunchAtLoginService.d",
+    "object": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/LaunchAtLoginService.swift.o",
+    "swiftmodule": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/LaunchAtLoginService~partial.swiftmodule",
+    "swift-dependencies": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/LaunchAtLoginService.swiftdeps",
+    "diagnostics": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/LaunchAtLoginService.dia"
+  },
+  "/Users/egormasasin/Desktop/VLESSAPP/Sources/VLESSApp/Services/ProfileStoreService.swift": {
+    "dependencies": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/ProfileStoreService.d",
+    "object": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/ProfileStoreService.swift.o",
+    "swiftmodule": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/ProfileStoreService~partial.swiftmodule",
+    "swift-dependencies": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/ProfileStoreService.swiftdeps",
+    "diagnostics": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/ProfileStoreService.dia"
+  },
+  "/Users/egormasasin/Desktop/VLESSAPP/Sources/VLESSApp/Services/SystemProxyService.swift": {
+    "dependencies": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/SystemProxyService.d",
+    "object": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/SystemProxyService.swift.o",
+    "swiftmodule": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/SystemProxyService~partial.swiftmodule",
+    "swift-dependencies": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/SystemProxyService.swiftdeps",
+    "diagnostics": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/SystemProxyService.dia"
+  },
+  "/Users/egormasasin/Desktop/VLESSAPP/Sources/VLESSApp/Services/XrayClientService.swift": {
+    "dependencies": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/XrayClientService.d",
+    "object": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/XrayClientService.swift.o",
+    "swiftmodule": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/XrayClientService~partial.swiftmodule",
+    "swift-dependencies": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/XrayClientService.swiftdeps",
+    "diagnostics": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/XrayClientService.dia"
+  },
+  "/Users/egormasasin/Desktop/VLESSAPP/Sources/VLESSApp/Utilities/BrandTheme.swift": {
+    "dependencies": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/BrandTheme.d",
+    "object": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/BrandTheme.swift.o",
+    "swiftmodule": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/BrandTheme~partial.swiftmodule",
+    "swift-dependencies": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/BrandTheme.swiftdeps",
+    "diagnostics": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/BrandTheme.dia"
+  },
+  "/Users/egormasasin/Desktop/VLESSAPP/Sources/VLESSApp/Utilities/LogTimestamp.swift": {
+    "dependencies": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/LogTimestamp.d",
+    "object": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/LogTimestamp.swift.o",
+    "swiftmodule": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/LogTimestamp~partial.swiftmodule",
+    "swift-dependencies": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/LogTimestamp.swiftdeps",
+    "diagnostics": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/LogTimestamp.dia"
+  },
+  "/Users/egormasasin/Desktop/VLESSAPP/Sources/VLESSApp/VLESSApp.swift": {
+    "dependencies": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/VLESSApp.d",
+    "object": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/VLESSApp.swift.o",
+    "swiftmodule": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/VLESSApp~partial.swiftmodule",
+    "swift-dependencies": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/VLESSApp.swiftdeps",
+    "diagnostics": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/VLESSApp.dia"
+  },
+  "/Users/egormasasin/Desktop/VLESSAPP/Sources/VLESSApp/ViewModels/AppViewModel.swift": {
+    "dependencies": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/AppViewModel.d",
+    "object": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/AppViewModel.swift.o",
+    "swiftmodule": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/AppViewModel~partial.swiftmodule",
+    "swift-dependencies": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/AppViewModel.swiftdeps",
+    "diagnostics": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/AppViewModel.dia"
+  },
+  "/Users/egormasasin/Desktop/VLESSAPP/Sources/VLESSApp/Views/BrandLogoView.swift": {
+    "dependencies": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/BrandLogoView.d",
+    "object": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/BrandLogoView.swift.o",
+    "swiftmodule": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/BrandLogoView~partial.swiftmodule",
+    "swift-dependencies": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/BrandLogoView.swiftdeps",
+    "diagnostics": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/BrandLogoView.dia"
+  },
+  "/Users/egormasasin/Desktop/VLESSAPP/Sources/VLESSApp/Views/BrandMarkView.swift": {
+    "dependencies": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/BrandMarkView.d",
+    "object": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/BrandMarkView.swift.o",
+    "swiftmodule": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/BrandMarkView~partial.swiftmodule",
+    "swift-dependencies": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/BrandMarkView.swiftdeps",
+    "diagnostics": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/BrandMarkView.dia"
+  },
+  "/Users/egormasasin/Desktop/VLESSAPP/Sources/VLESSApp/Views/MainView.swift": {
+    "dependencies": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/MainView.d",
+    "object": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/MainView.swift.o",
+    "swiftmodule": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/MainView~partial.swiftmodule",
+    "swift-dependencies": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/MainView.swiftdeps",
+    "diagnostics": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/MainView.dia"
+  },
+  "/Users/egormasasin/Desktop/VLESSAPP/Sources/VLESSApp/Views/MenuBarContentView.swift": {
+    "dependencies": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/MenuBarContentView.d",
+    "object": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/MenuBarContentView.swift.o",
+    "swiftmodule": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/MenuBarContentView~partial.swiftmodule",
+    "swift-dependencies": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/MenuBarContentView.swiftdeps",
+    "diagnostics": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/MenuBarContentView.dia"
+  },
+  "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/DerivedSources/resource_bundle_accessor.swift": {
+    "dependencies": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/resource_bundle_accessor.d",
+    "object": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/resource_bundle_accessor.swift.o",
+    "swiftmodule": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/resource_bundle_accessor~partial.swiftmodule",
+    "swift-dependencies": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/resource_bundle_accessor.swiftdeps",
+    "diagnostics": "/Users/egormasasin/Desktop/VLESSAPP/.build/arm64-apple-macosx/debug/VLESSApp.build/resource_bundle_accessor.dia"
+  }
+}
